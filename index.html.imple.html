@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shelter Locator — San Mateo, Isabela</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.css"/>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0078d7">
+  <!-- iOS support -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icon-maskable-192.png">
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      font-family: Segoe UI, Roboto, Arial, sans-serif;
+      overflow: hidden;
+    }
+    #map { height:100%; }
+
+    /* Floating buttons & panels */
+    #menuButton { position:absolute; bottom:20px; left:20px; width:55px; height:55px; border-radius:50%; background:#0078d7; color:#fff; font-size:24px; border:none; cursor:pointer; box-shadow:0 4px 10px rgba(0,0,0,.3); z-index:1500; }
+    #menuDrawer { position:absolute; bottom:90px; left:20px; background:#fff; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,.2); width:250px; padding:15px; z-index:1500; transform:translateY(150%); opacity:0; transition:all .3s ease; }
+    #menuDrawer.show { transform:translateY(0); opacity:1; }
+    #menuDrawer button, #menuDrawer select, #menuDrawer input { width:100%; margin-top:10px; padding:10px; border-radius:8px; border:1px solid #ccc; font-size:14px; cursor:pointer; }
+    #menuDrawer button { background:#0078d7; color:#fff; font-weight:600; }
+    #menuDrawer button:hover { background:#005fa3; }
+
+    #adminPanel {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      width: 360px;
+      height: 90vh;
+      overflow-y: auto;
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.25);
+      display: none;
+      z-index: 2000;
+      padding: 20px;
+      box-sizing: border-box;
+    }
+
+    #adminPanel input, #adminPanel button, #adminPanel select { width:100%; margin-top:10px; padding:8px; border-radius:6px; font-size:14px; }
+    #adminPanel button { border:none; cursor:pointer; font-weight:600; }
+    #adminLogin { background:#0078d7; color:#fff; }
+    #adminLogout { background:#ff4757; color:#fff; }
+    #saveShelter { background:#28a745; color:#fff; }
+    #updateShelter { background:#ffc107; color:#000; }
+    #deleteShelter { background:#ffa502; color:#fff; }
+
+    #nearestButton { position:absolute; bottom:20px; right:20px; width:55px; height:55px; border-radius:50%; background:#28a745; color:#fff; font-size:20px; border:none; cursor:pointer; box-shadow:0 4px 10px rgba(0,0,0,.3); z-index:1500; }
+    #nearestButton:hover { background:#1e7e34; }
+
+    #cancelButton {
+      display: none;
+      position:absolute; bottom:90px; right:20px; width:55px; height:55px; border-radius:50%; background:#dc3545; color:#fff; font-size:22px; border:none; cursor:pointer; box-shadow:0 4px 10px rgba(0,0,0,.3); z-index:1500;
+    }
+    #cancelButton:hover { background:#a71d2a; }
+
+    #installButton { position:absolute; bottom:160px; right:20px; width:55px; height:55px; border-radius:50%; background:#0078d7; color:#fff; font-size:18px; border:none; cursor:pointer; box-shadow:0 4px 10px rgba(0,0,0,.3); z-index:1500; display:none; }
+    #installButton:hover { background:#005fa3; }
+
+    #myLocationButton {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      min-width: 60px;
+      height: 60px;
+      border-radius: 30px;
+      background: #0078d7;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(0,0,0,.3);
+      z-index: 1500;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 0 10px;
+      text-align: center;
+    }
+    #myLocationButton:hover { background: #005fa3; }
+
+    /* GPS Accuracy Legend */
+    #gpsLegend {
+      position: absolute;
+      left: 20px;
+      top: 30%;
+      transform: translateY(-50%);
+      background: rgba(217, 206, 206, 0.764);
+      border-radius: 8px;
+      box-shadow: 0 4px 8px rgba(217, 206, 206, 0.764);
+      padding: 8px;
+      font-size: 14px;
+      line-height: 1.4;
+      z-index: 1600;
+      transition: all 0.3s ease;
+    }
+    #gpsLegend.minimized #gpsLegendContent { display: none; }
+    #gpsLegendHeader { display: flex; justify-content: space-between; align-items: center; }
+    #toggleLegendBtn { background: #0078d7; color: white; border: none; border-radius: 50%; width: 22px; height: 22px; cursor: pointer; font-weight: bold; line-height: 1; }
+    #toggleLegendBtn:hover { background: #005fa3; }
+
+    /* exit button admin panel */
+    #exitAdmin {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: none;         /* ✅ totally no background */
+  color: #dc3545;           /* red text/icon only */
+  border: none;             /* no border line */
+  width: auto;              /* adjust to content */
+  height: auto;
+  border-radius: 0;         /* remove the circle */
+  cursor: pointer;
+  font-size: 20px;          /* make the X visible */
+  line-height: 1;
+  display: flex;
+  justify-content: right;
+  align-items: center;
+  transition: 0.2s;
+}
+#exitAdmin:hover {
+  color: #b02a37;           /* darker red when hovered */
+  background: none;         /* still no background even on hover */
+}
+
+
+    .popupButton {
+      display:inline-block;
+      padding:6px 8px;
+      margin-top:6px;
+      border-radius:6px;
+      border:none;
+      cursor:pointer;
+      background:#0078d7;
+      color:#ffffff !important;
+      font-weight:600;
+      text-decoration:none;
+    }
+
+    .form-group { position: relative; margin-bottom: 14px; }
+    .form-group input, .form-group select { width: 100%; padding: 10px 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; outline:none; box-sizing:border-box; background:none; }
+    .form-group label { position: absolute; left: 10px; top: 9px; color: #888; background: #fff; padding: 0 4px; font-size: 13px; transition: .2s; pointer-events: none; }
+    .form-group input:focus + label, .form-group input:not(:placeholder-shown) + label, .form-group select:focus + label, .form-group select:valid + label { top: -8px; left: 8px; font-size: 12px; color: #0078d7; }
+
+    /* search container */
+    #searchContainer {
+      position: absolute; top: 15px; left: 50%; transform: translateX(-50%); z-index: 1000; display:flex; gap:8px; background:#fff; padding:8px 12px; border-radius:30px; box-shadow:0 4px 12px rgba(0,0,0,0.15); width:320px; max-width:90%;
+    }
+    #searchResults {
+      position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 1000; max-height:250px; overflow-y:auto; width:320px; max-width:90%; background:#fff; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.15); display:none;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Search -->
+  <div id="searchContainer">
+    <input type="text" id="shelterSearch" placeholder="Search shelters..." style="flex:1; padding:8px 12px; border:none; outline:none; border-radius:25px; font-size:14px; box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);"/>
+    <button id="shelterSearchBtn" style="padding:8px 16px; border:none; border-radius:25px; background:#0078d7; color:white; font-weight:600; cursor:pointer;">Search</button>
+  </div>
+  <div id="searchResults"></div>
+
+  <!-- GPS Legend -->
+  <div id="gpsLegend" class="gps-legend">
+    <div id="gpsLegendHeader">
+      <strong>GPS Accuracy</strong>
+      <button id="toggleLegendBtn">−</button>
+    </div>
+    <div id="gpsLegendContent">
+      <div>🟩 Good (&lt;20m)</div>
+      <div>🟧 Medium (20–100m)</div>
+      <div>🟥 Poor (&gt;100m)</div>
+    </div>
+  </div>
+
+  <!-- Buttons -->
+  <button id="menuButton">☰</button>
+  <div id="menuDrawer">
+    <label>Shelters</label>
+    <select id="shelterSelect"><option value="">-- Select Shelter --</option></select>
+    <button id="navigateButton">Navigate</button>
+    <button id="downloadArea">Download</button>
+    <input type="file" id="uploadRoute" accept=".geojson,.json" style="display:none;"/>
+    <button id="loadOffline">📂 Load Offline Route</button>
+  </div>
+
+  <button id="nearestButton">🧭</button>
+  <button id="cancelButton">✖</button>
+  <button id="myLocationButton">Show My Location</button>
+  <button id="installButton">⬇️</button>
+
+  <!-- Admin -->
+  <div id="adminPanel">
+    <h3 style="margin:0;">🔑 Admin Panel</h3>
+    <button id="exitAdmin">✕</button>
+
+    <div id="loginForm">
+      <input type="text" id="adminUser" placeholder="Username">
+      <input type="password" id="adminPass" placeholder="Password">
+      <button id="adminLogin">Login</button>
+    </div>
+
+    <div id="shelterForm" style="display:none;">
+      <div class="form-group">
+        <input type="text" id="shelterName" placeholder=" " required>
+        <label for="shelterName">Shelter Name</label>
+      </div>
+
+      <div class="form-group">
+        <input type="text" id="shelterLat" placeholder=" " required>
+        <label for="shelterLat">Latitude</label>
+      </div>
+
+      <div class="form-group">
+        <input type="text" id="shelterLng" placeholder=" " required>
+        <label for="shelterLng">Longitude</label>
+      </div>
+
+      <div class="form-group">
+        <input type="text" id="shelterManager" placeholder=" ">
+        <label for="shelterManager">Evacuation Manager Name</label>
+      </div>
+
+      <div class="form-group" style="position:relative;">
+        <label for="shelterContact" style="position:absolute; top:-8px; left:10px; background:white; padding:0 4px; font-size:12px; color:#555;">
+          Contact Number (Philippine)
+        </label>
+        <div style="display:flex; align-items:center; border:1px solid #ccc; border-radius:4px; padding:0 8px; height:36px;">
+          <input type="tel" id="shelterContact" placeholder="09*********" maxlength="11" pattern="[0-9]{11}" title="Enter 11 digits only" style="border:none; outline:none; flex:1; font-size:14px;">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <input type="number" id="shelterCap" placeholder=" " min="0">
+        <label for="shelterCap">Maximum Capacity</label>
+      </div>
+
+      <div class="form-group">
+        <input type="number" id="shelterUsed" placeholder=" " min="0">
+        <label for="shelterUsed">Current Evacuees (Occupied)</label>
+      </div>
+
+      <div class="form-group">
+        <select id="shelterStatus">
+          <option value="" disabled selected hidden></option>
+          <option value="Open">Open</option>
+          <option value="Closed">Closed</option>
+          <option value="Full">Full</option>
+        </select>
+        <label for="shelterStatus">Shelter Status</label>
+      </div>
+
+      <div style="display:flex; gap:8px;">
+        <button id="saveShelter" style="width:100%;">Save Shelter</button>
+      </div>
+
+      <label style="margin-top:10px;">Edit existing shelter</label>
+      <select id="editShelterSelect">
+        <option value="">-- Select Shelter to Edit --</option>
+      </select>
+      <button id="loadShelterEdit" style="width:100%; background:#ffc107; color:#000;">Load for Edit</button>
+
+      <label style="margin-top:10px;">Delete shelter</label>
+      <select id="deleteShelterSelect">
+        <option value="">-- Select Shelter to Delete --</option>
+      </select>
+      <button id="deleteShelter" style="width:100%;">Delete Selected</button>
+
+      <button id="adminLogout" style="margin-top:10px;">Logout</button>
+    </div>
+  </div>
+
+  <!-- Leaflet & plugins -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-routing-machine@latest/dist/leaflet-routing-machine.js"></script>
+
+  <!-- Firebase and app logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
+    import {
+      getFirestore, collection, addDoc, deleteDoc, updateDoc, doc, onSnapshot, getDocs
+    } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
+    import { enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
+
+    // ---------- Firebase config (kept from your code) ----------
+    const firebaseConfig = {
+      apiKey: "AIzaSyAw8Dx1jNLOQwPlNRIPWPI6scpD-DF8CkE",
+      authDomain: "shelter-locator-ee43c.firebaseapp.com",
+      projectId: "shelter-locator-ee43c",
+      storageBucket: "shelter-locator-ee43c.appspot.com",
+      messagingSenderId: "662533102169",
+      appId: "1:662533102169:web:a6c621c1f5d368676a6f48",
+      measurementId: "G-MQY5TQ2GQG"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // Enable offline persistence (best-effort)
+    enableIndexedDbPersistence(db).catch(err => {
+      if (err.code === 'failed-precondition') {
+        console.warn("Multiple tabs open, offline persistence not enabled");
+      } else if (err.code === 'unimplemented') {
+        console.warn("Browser does not support offline persistence");
+      }
+    });
+
+    // ORS API Key (kept from your code)
+    const ORS_API_KEY = "eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6IjRlOWEwZmJkZjAxODRmNjU5ODQzNzk2NTk3ZGRhMzFhIiwiaCI6Im11cm11cjY0In0=";
+
+    // Simple admin credentials (local-only)
+    const ADMIN_USER = "admin", ADMIN_PASS = "1234";
+
+    // State
+    let isAdmin = false;
+    let shelters = [];
+    let userMarker = null, accuracyCircle = null, routeLine = null;
+    let shelterMarkers = [];
+    let currentRouteId = null, currentRouteName = null;
+    let editingDocId = null;
+    let followUser = false;
+
+    // Map init
+    const map = L.map("map").setView([16.8827, 121.5945], 14);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+
+    function getAccuracyColor(acc) {
+      if (acc <= 20) return "green";
+      if (acc <= 100) return "orange";
+      return "red";
+    }
+
+    // --- Realtime shelters load (onSnapshot)
+    function loadSheltersRealtime() {
+      const sheltersRef = collection(db, "shelters");
+      onSnapshot(sheltersRef, (snapshot) => {
+        shelters = [];
+        snapshot.forEach((d) => {
+          shelters.push({ id: d.id, ...d.data() });
+        });
+
+        // react to doc changes: if the user is navigating to an affected shelter, notify
+        snapshot.docChanges().forEach((change) => {
+          if (change.type === "modified") {
+            const s = change.doc.data();
+            if (currentRouteId && change.doc.id === currentRouteId) {
+              const status = (s.status || "").toString().toLowerCase();
+              const used = s.capacityUsed || 0;
+              const total = s.capacityTotal || s.capacity || 0;
+              const isFull = total > 0 && used >= total;
+
+              if (status === "closed" || isFull) {
+                alert(`⚠️ The shelter "${s.name}" you are navigating to is now ${status === "closed" ? "closed" : "full"}!`);
+                // stop current route
+                if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+                currentRouteId = null;
+                currentRouteName = null;
+                document.getElementById("cancelButton").style.display = "none";
+
+                // auto-route to nearest open shelter if possible
+                if (userMarker) {
+                  const pos = userMarker.getLatLng();
+                  findAndRouteNearestByORS(pos.lat, pos.lng).catch(e => console.warn(e));
+                }
+              }
+            }
+          }
+        });
+
+        renderShelters();
+        updateDeleteSelect();
+        updateEditSelect();
+      }, (error) => {
+        console.error("Realtime load error:", error);
+      });
+    }
+
+    // Render markers and select
+    function renderShelters() {
+      shelterMarkers.forEach(m => map.removeLayer(m));
+      shelterMarkers = [];
+      const sel = document.getElementById("shelterSelect");
+      sel.innerHTML = "<option value=''>-- Select Shelter --</option>";
+
+      shelters.forEach(s => {
+        if (!s.coords) return;
+        let lat, lng;
+        if (Array.isArray(s.coords)) { lat = parseFloat(s.coords[0]); lng = parseFloat(s.coords[1]); }
+        else if (typeof s.coords === "object") { lat = parseFloat(s.coords.lat); lng = parseFloat(s.coords.lng); }
+        else if (typeof s.coords === "string") { const p = s.coords.split(","); lat = parseFloat(p[0]); lng = parseFloat(p[1]); }
+        if (isNaN(lat) || isNaN(lng)) return;
+
+        // normalize capacity/status fields
+        const capacityUsed = s.capacityUsed || s.currentOccupancy || 0;
+        const capacityTotal = s.capacityTotal || s.capacity || 0;
+        const status = (s.status || "Open").toString();
+        let isFull = false;
+        if (capacityTotal > 0 && capacityUsed >= capacityTotal) isFull = true;
+        const stLower = status.toLowerCase();
+        const isClosed = stLower === "closed";
+
+        const markerColor = isClosed ? "#808080" : (isFull ? "#ff8c00" : "#2ecc71");
+        const showRouteBtn = (!isClosed && !isFull) ? `<a class="popupButton" href="javascript:void(0)" onclick="routeToId('${s.id}')">🗺️ Route Here</a>` : "";
+        const popupColor = isClosed ? "#808080" : (isFull ? "#ff0000" : "#008000");
+
+        const popupHtml = `
+          <div>
+            <b>${s.name}</b><br>
+            👨‍💼 Manager: ${s.manager || "N/A"}<br>
+            ☎️ Contact: ${s.contact || "N/A"}<br>
+            👥 Capacity: ${capacityUsed} / ${capacityTotal}<br>
+            Status: <b style="color:${popupColor};">${isFull ? "Full" : status}</b><br>
+            <div style="margin-top:8px;">${showRouteBtn}</div>
+          </div>
+        `;
+
+        const marker = L.circleMarker([lat, lng], { radius: 8, color: markerColor, fillColor: markerColor, fillOpacity: 0.9 })
+          .addTo(map).bindPopup(popupHtml);
+
+        shelterMarkers.push(marker);
+        const opt = document.createElement("option");
+        opt.value = s.id;
+        opt.textContent = s.name;
+        sel.appendChild(opt);
+      });
+      updateNavigateButton();
+      updateActionButtons();
+    }
+
+    // Update edit select
+    function updateEditSelect() {
+      const sel = document.getElementById("editShelterSelect");
+      sel.innerHTML = "<option value=''>-- Select Shelter to Edit --</option>";
+      shelters.forEach(s => {
+        const opt = document.createElement("option");
+        opt.value = s.id;
+        opt.textContent = s.name;
+        sel.appendChild(opt);
+      });
+    }
+
+    // Update delete select
+    function updateDeleteSelect() {
+      const sel = document.getElementById("deleteShelterSelect");
+      sel.innerHTML = "<option value=''>-- Select Shelter to Delete --</option>";
+      shelters.forEach(s => {
+        const opt = document.createElement("option");
+        opt.value = s.id;
+        opt.textContent = s.name;
+        sel.appendChild(opt);
+      });
+    }
+
+    // Update navigate button
+    function updateNavigateButton() {
+      const sel = document.getElementById("shelterSelect");
+      const navBtn = document.getElementById("navigateButton");
+      const id = sel.value;
+      if (!id) {
+        navBtn.disabled = true; navBtn.style.background = "#ccc"; navBtn.style.cursor = "not-allowed"; return;
+      }
+      const s = shelters.find(x => x.id === id);
+      if (!s) { navBtn.disabled = true; navBtn.style.background = "#ccc"; navBtn.style.cursor = "not-allowed"; return; }
+      const status = (s.status || "Open").toString().toLowerCase();
+      const capacityUsed = s.capacityUsed || s.currentOccupancy || 0;
+      const capacityTotal = s.capacityTotal || s.capacity || 0;
+      const isFull = capacityTotal > 0 && capacityUsed >= capacityTotal;
+      if (status === "closed" || isFull) { navBtn.disabled = true; navBtn.style.background = "#999"; navBtn.style.cursor = "not-allowed"; }
+      else { navBtn.disabled = false; navBtn.style.background = "#0078d7"; navBtn.style.cursor = "pointer"; }
+    }
+
+    // Update action buttons (navigate & download)
+    function updateActionButtons() {
+      const sel = document.getElementById("shelterSelect");
+      const navBtn = document.getElementById("navigateButton");
+      const dlBtn = document.getElementById("downloadArea");
+      const id = sel.value;
+      if (!id) {
+        [navBtn, dlBtn].forEach(btn => { btn.disabled = true; btn.style.background = "#ccc"; btn.style.cursor = "not-allowed"; });
+        return;
+      }
+      const s = shelters.find(x => x.id === id);
+      if (!s) return;
+      const capacityUsed = s.capacityUsed || s.currentOccupancy || 0;
+      const capacityTotal = s.capacityTotal || s.capacity || 0;
+      const isFull = capacityTotal > 0 && capacityUsed >= capacityTotal;
+      const isClosed = (s.status || "").toString().toLowerCase() === "closed";
+      if (isClosed || isFull) { [navBtn, dlBtn].forEach(btn => { btn.disabled = true; btn.style.background = "#999"; btn.style.cursor = "not-allowed"; }); }
+      else { [navBtn, dlBtn].forEach(btn => { btn.disabled = false; btn.style.background = "#0078d7"; btn.style.cursor = "pointer"; }); }
+    }
+
+    // Load shelter into edit form
+    document.getElementById("loadShelterEdit").onclick = () => {
+      const id = document.getElementById("editShelterSelect").value;
+      if (!id) return alert("⚠️ Please select a shelter to edit");
+      editShelter(id);
+    };
+
+    // Navigate button
+    document.getElementById("navigateButton").onclick = () => {
+      const id = document.getElementById("shelterSelect").value;
+      if (!id) return alert("⚠️ Please select a shelter first");
+      const s = shelters.find(x => x.id === id);
+      if (!s) return alert("⚠️ Shelter not found");
+      const capacityUsed = s.capacityUsed || s.currentOccupancy || 0;
+      const capacityTotal = s.capacityTotal || s.capacity || 0;
+      const isFull = capacityTotal > 0 && capacityUsed >= capacityTotal;
+      const isClosed = (s.status || "").toString().toLowerCase() === "closed";
+      if (isClosed) return alert("🚫 This shelter is closed. Navigation is disabled.");
+      if (isFull) return alert("🚫 This shelter is full. Navigation is disabled.");
+      routeToId(id);
+    };
+
+    // Delete shelter
+    document.getElementById("deleteShelter").onclick = async () => {
+      if (!isAdmin) return alert("Unauthorized - admin only");
+      const id = document.getElementById("deleteShelterSelect").value;
+      if (!id) return alert("⚠️ Please select a shelter to delete");
+      const name = (shelters.find(x => x.id === id) || {}).name || id;
+      if (!confirm(`Delete "${name}"?`)) return;
+      try {
+        await deleteDoc(doc(db, "shelters", id));
+        shelters = shelters.filter(s => s.id !== id);
+        renderShelters();
+        updateDeleteSelect();
+        alert(`✅ Deleted "${name}"`);
+      } catch (e) {
+        console.error("Delete error:", e);
+        alert("⚠️ Delete failed");
+      }
+    };
+
+    // ORS route distance helper
+    async function getRouteDistance(start, end) {
+      // start: {lat, lng} or Leaflet LatLng, end: [lat,lng] or {lat,lng}
+      let startLat = start.lat !== undefined ? start.lat : (start.latitude || start[0]);
+      let startLng = start.lng !== undefined ? start.lng : (start.longitude || start[1]);
+
+      let endLat, endLng;
+      if (Array.isArray(end)) { endLat = parseFloat(end[0]); endLng = parseFloat(end[1]); }
+      else if (typeof end === 'object') { endLat = parseFloat(end.lat); endLng = parseFloat(end.lng); }
+      else if (typeof end === 'string') { const p = end.split(','); endLat = parseFloat(p[0]); endLng = parseFloat(p[1]); }
+
+      if (isNaN(startLat) || isNaN(startLng) || isNaN(endLat) || isNaN(endLng)) return Infinity;
+      const url = "https://api.openrouteservice.org/v2/directions/driving-car/geojson";
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Authorization": ORS_API_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ coordinates: [[startLng, startLat], [endLng, endLat]] })
+        });
+        const data = await res.json();
+        if (data && data.features && data.features.length > 0) return data.features[0].properties.summary.distance;
+      } catch (err) {
+        console.error("ORS error:", err);
+      }
+      return Infinity;
+    }
+
+    // Route using shelter doc id
+    window.routeToId = async function (id) {
+      const s = shelters.find(x => x.id === id);
+      if (!s) return alert("Shelter not found");
+      if ((s.status || "").toString().toLowerCase() === "closed") { alert("🚫 This shelter is closed. Route cannot be generated."); return; }
+      const capacityUsed = s.capacityUsed || s.currentOccupancy || 0;
+      const capacityTotal = s.capacityTotal || s.capacity || 0;
+      const isFull = capacityTotal > 0 && capacityUsed >= capacityTotal;
+      if (isFull) { alert("🚫 This shelter is full. Route cannot be generated."); return; }
+
+      currentRouteId = id; currentRouteName = s.name;
+      if (!userMarker) return alert("📍 Your location is not available yet");
+
+      let lat, lng;
+      if (Array.isArray(s.coords)) { lat = parseFloat(s.coords[0]); lng = parseFloat(s.coords[1]); }
+      else if (typeof s.coords === "object") { lat = parseFloat(s.coords.lat); lng = parseFloat(s.coords.lng); }
+      else { const p = String(s.coords || '').split(","); lat = parseFloat(p[0]); lng = parseFloat(p[1]); }
+      if (isNaN(lat) || isNaN(lng)) return alert("⚠️ Shelter coordinates invalid");
+
+      // disable nearest while routing
+      const nearestBtn = document.getElementById("nearestButton");
+      nearestBtn.disabled = true;
+      nearestBtn.style.opacity = "0.5";
+
+      if (navigator.onLine) {
+        try {
+          const res = await fetch("https://api.openrouteservice.org/v2/directions/driving-car/geojson", {
+            method: "POST",
+            headers: { "Authorization": ORS_API_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              coordinates: [
+                [userMarker.getLatLng().lng, userMarker.getLatLng().lat],
+                [lng, lat]
+              ]
+            })
+          });
+          const data = await res.json();
+          if (!data || !data.features || !data.features[0]) throw new Error("No route returned");
+          if (routeLine) map.removeLayer(routeLine);
+          const coords = data.features[0].geometry.coordinates.map(c => [c[1], c[0]]);
+          routeLine = L.polyline(coords, { color: "blue", weight: 5, opacity: 0.7 }).addTo(map);
+          map.fitBounds(routeLine.getBounds());
+        } catch (err) {
+          console.error("ORS routing error:", err);
+          // fallback: draw straight line
+          if (routeLine) map.removeLayer(routeLine);
+          routeLine = L.polyline([userMarker.getLatLng(), [lat, lng]], { color: "blue", dashArray: "5,5" }).addTo(map);
+          map.setView([lat, lng], 16);
+        }
+      } else {
+        if (routeLine) map.removeLayer(routeLine);
+        routeLine = L.polyline([userMarker.getLatLng(), [lat, lng]], { color: "blue", dashArray: "5,5" }).addTo(map);
+      }
+
+      showCancelButton();
+    };
+
+    // Show Cancel button
+    function showCancelButton() { document.getElementById("cancelButton").style.display = "block"; }
+
+    // Cancel route
+    document.getElementById("cancelButton").onclick = () => {
+      if (routeLine) { map.removeLayer(routeLine); routeLine = null; currentRouteId = null; currentRouteName = null; }
+      document.getElementById("cancelButton").style.display = "none";
+      const nearestBtn = document.getElementById("nearestButton");
+      nearestBtn.disabled = false; nearestBtn.style.opacity = "1"; nearestBtn.style.cursor = "pointer";
+      alert("❌ Route cancelled.");
+    };
+
+    // Nearest shelter: choose nearest open shelter by ORS driving distance (simple parallel requests)
+    document.getElementById("nearestButton").onclick = async () => {
+      if (!userMarker) return alert("📍 Location not found");
+      if (routeLine) return alert("🚫 A route is already active. Cancel it first.");
+      const userPos = userMarker.getLatLng();
+      // filter candidates
+      const validShelters = shelters.filter(s => {
+        const status = (s.status || "open").toString().toLowerCase();
+        const used = s.capacityUsed || s.currentOccupancy || 0;
+        const total = s.capacityTotal || s.capacity || 0;
+        const isFull = total > 0 && used >= total;
+        return s.coords && status !== "closed" && !isFull;
+      });
+      if (validShelters.length === 0) return alert("🚫 No available shelters (all are closed or full).");
+
+      // approximate by straight-line distance to pick top candidates
+      function approxDist(lat1, lon1, lat2, lon2) {
+        function toRad(x){return x*Math.PI/180;}
+        const R = 6371000;
+        const dLat = toRad(lat2-lat1);
+        const dLon = toRad(lon2-lon1);
+        const a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(toRad(lat1))*Math.cos(toRad(lat2)) * Math.sin(dLon/2)*Math.sin(dLon/2);
+        const c = 2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R*c;
+      }
+      const withCoords = validShelters.map(s => {
+        let lat, lng;
+        if (Array.isArray(s.coords)) { lat = +s.coords[0]; lng = +s.coords[1]; }
+        else if (typeof s.coords === "object") { lat = +s.coords.lat; lng = +s.coords.lng; }
+        else { const p = String(s.coords).split(","); lat = +p[0]; lng = +p[1]; }
+        const approx = approxDist(userPos.lat, userPos.lng, lat, lng);
+        return { s, lat, lng, approx };
+      }).filter(x => !isNaN(x.lat) && !isNaN(x.lng));
+
+      // take top 6 candidates for ORS queries
+      const top = withCoords.sort((a,b)=>a.approx-b.approx).slice(0,6);
+
+      // run requests in parallel
+      const promises = top.map(async item => {
+        try {
+          const url = "https://api.openrouteservice.org/v2/directions/driving-car/geojson";
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Authorization": ORS_API_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ coordinates: [[userPos.lng, userPos.lat], [item.lng, item.lat]] })
+          });
+          const data = await res.json();
+          const dist = data?.features?.[0]?.properties?.summary?.distance ?? Infinity;
+          return { item, dist };
+        } catch (err) {
+          console.warn("ORS error for", item.s.name, err);
+          return { item, dist: Infinity };
+        }
+      });
+
+      const results = await Promise.all(promises);
+      const best = results.reduce((a,b) => a.dist < b.dist ? a : b);
+      if (!best || !best.item || !isFinite(best.dist)) return alert("⚠️ Could not compute route distances.");
+      alert(`🧭 Nearest shelter: ${best.item.s.name} (${(best.dist/1000).toFixed(2)} km by road)`);
+      routeToId(best.item.s.id);
+    };
+
+    // Admin panel keyboard toggle (Ctrl+Shift+A)
+    document.addEventListener("keydown", e => {
+      if (e.ctrlKey && e.shiftKey && e.code === "KeyA") {
+        const p = document.getElementById("adminPanel");
+        p.style.display = (p.style.display === "none" || p.style.display === "") ? "block" : "none";
+      }
+    });
+
+    // Exit admin panel
+    document.getElementById("exitAdmin").addEventListener("click", () => {
+      document.getElementById("adminPanel").style.display = "none";
+    });
+
+    // Admin login/logout
+    document.getElementById("adminLogin").onclick = () => {
+      const u = document.getElementById("adminUser").value;
+      const p = document.getElementById("adminPass").value;
+      if (u === ADMIN_USER && p === ADMIN_PASS) {
+        isAdmin = true;
+        document.getElementById("loginForm").style.display = "none";
+        document.getElementById("shelterForm").style.display = "block";
+        document.getElementById("shelterName").focus();
+      } else alert("❌ Invalid login");
+    };
+    document.getElementById("adminLogout").onclick = () => {
+      isAdmin = false; editingDocId = null;
+      document.getElementById("loginForm").style.display = "block";
+      document.getElementById("shelterForm").style.display = "none";
+    };
+
+    // Clear admin form
+    function clearAdminForm() {
+      document.getElementById("shelterName").value = "";
+      document.getElementById("shelterLat").value = "";
+      document.getElementById("shelterLng").value = "";
+      document.getElementById("shelterCap").value = "";
+      document.getElementById("shelterManager").value = "";
+      document.getElementById("shelterContact").value = "";
+      document.getElementById("shelterUsed").value = "";
+      document.getElementById("shelterStatus").value = "Open";
+      document.getElementById("saveShelter").textContent = "Save Shelter";
+    }
+
+    // Save / Update shelter
+    document.getElementById("saveShelter").onclick = async () => {
+      if (!isAdmin) return alert("Unauthorized");
+      const name = document.getElementById("shelterName").value.trim();
+      const lat = parseFloat(document.getElementById("shelterLat").value);
+      const lng = parseFloat(document.getElementById("shelterLng").value);
+      const capTotal = parseInt(document.getElementById("shelterCap").value) || 0;
+      const manager = document.getElementById("shelterManager").value.trim();
+      const contact = document.getElementById("shelterContact").value.trim();
+      let capacityUsed = parseInt(document.getElementById("shelterUsed").value) || 0;
+      let status = (document.getElementById("shelterStatus").value || "Open").toString();
+
+      if (!name || isNaN(lat) || isNaN(lng)) return alert("⚠️ Fill in name, latitude, and longitude.");
+      if (capacityUsed > capTotal) { alert("⚠️ Occupied persons cannot exceed the shelter’s maximum capacity!"); return; }
+
+      // normalize status
+      status = status.trim();
+      if (status.toLowerCase() === "open" && capacityUsed > 0) status = "Closed";
+      if (status.toLowerCase() === "closed") { status = "Closed"; if (capacityUsed <= 0) capacityUsed = 0; }
+      else if (capacityUsed >= capTotal && capTotal > 0) status = "Full";
+      else status = "Open";
+      document.getElementById("shelterStatus").value = status;
+
+      const payload = {
+        name,
+        coords: [lat, lng],
+        manager: manager || null,
+        contact: contact || null,
+        capacityUsed,
+        capacityTotal: capTotal,
+        status
+      };
+
+      try {
+        if (editingDocId) {
+          await updateDoc(doc(db, "shelters", editingDocId), payload);
+          const idx = shelters.findIndex(x => x.id === editingDocId);
+          if (idx !== -1) shelters[idx] = { id: editingDocId, ...payload };
+          alert("✅ Shelter updated.");
+          editingDocId = null;
+        } else {
+          // check duplicate by coords
+          const duplicate = shelters.find(s => {
+            let lat2, lng2;
+            if (Array.isArray(s.coords)) { lat2 = +s.coords[0]; lng2 = +s.coords[1]; }
+            else if (typeof s.coords === "object") { lat2 = +s.coords.lat; lng2 = +s.coords.lng; }
+            else if (typeof s.coords === "string") { const p = s.coords.split(","); lat2 = +p[0]; lng2 = +p[1]; }
+            return !isNaN(lat2) && !isNaN(lng2) && Math.abs(lat2 - lat) < 0.000001 && Math.abs(lng2 - lng) < 0.000001;
+          });
+          if (duplicate) { alert("⚠️ This location already exists!"); return; }
+
+          const ref = await addDoc(collection(db, "shelters"), payload);
+          shelters.push({ id: ref.id, ...payload });
+          alert("✅ Shelter added.");
+        }
+        renderShelters();
+        updateDeleteSelect();
+        clearAdminForm();
+      } catch (err) {
+        console.error("Save error:", err);
+        alert("⚠️ Save failed.");
+      }
+    };
+
+    // Edit shelter (prefill)
+    window.editShelter = function (id) {
+      const s = shelters.find(x => x.id === id);
+      if (!s) return alert("Shelter not found");
+      document.getElementById("adminPanel").style.display = "block";
+      isAdmin = true;
+      document.getElementById("loginForm").style.display = "none";
+      document.getElementById("shelterForm").style.display = "block";
+      editingDocId = id;
+      document.getElementById("shelterName").value = s.name || "";
+      if (Array.isArray(s.coords)) { document.getElementById("shelterLat").value = s.coords[0]; document.getElementById("shelterLng").value = s.coords[1]; }
+      else if (typeof s.coords === "object") { document.getElementById("shelterLat").value = s.coords.lat || ""; document.getElementById("shelterLng").value = s.coords.lng || ""; }
+      else { document.getElementById("shelterLat").value = ""; document.getElementById("shelterLng").value = ""; }
+      document.getElementById("shelterCap").value = s.capacityTotal || s.capacity || "";
+      document.getElementById("shelterManager").value = s.manager || "";
+      document.getElementById("shelterContact").value = s.contact || "";
+      document.getElementById("shelterUsed").value = s.capacityUsed || 0;
+      document.getElementById("shelterStatus").value = s.status || "Open";
+      document.getElementById("saveShelter").textContent = "Update Shelter";
+      document.getElementById("shelterName").focus();
+    };
+
+    // Geolocation watch and marker creation
+    if (navigator.geolocation) {
+      navigator.geolocation.watchPosition(pos => {
+        const lat = pos.coords.latitude, lng = pos.coords.longitude, acc = pos.coords.accuracy;
+        const color = getAccuracyColor(acc);
+        if (!userMarker) {
+          userMarker = L.marker([lat, lng]).addTo(map).bindPopup("📍 You are here");
+        } else {
+          userMarker.setLatLng([lat, lng]);
+        }
+        if (accuracyCircle) map.removeLayer(accuracyCircle);
+        accuracyCircle = L.circle([lat, lng], { radius: Math.max(5, acc), color, weight: 1, fillColor: color, fillOpacity: 0.09, interactive: false }).addTo(map);
+        if (!userInteractedWithMap) map.panTo([lat, lng], { animate: true, duration: 0.5 });
+
+        // If routing is active and routeLine is a simple polyline (fallback), update it to reflect movement
+        if (currentRouteId && routeLine && Array.isArray(routeLine.getLatLngs) && typeof routeLine.getLatLngs === "function") {
+          // no-op for advanced ORS route; if fallback line used (2 points), update first point
+          try {
+            const latlngs = routeLine.getLatLngs();
+            if (latlngs && latlngs.length === 2) {
+              routeLine.setLatLngs([[lat, lng], latlngs[1]]);
+            }
+          } catch (e) { /* ignore */ }
+        }
+      }, err => { console.error("Geolocation error:", err); }, { enableHighAccuracy: true });
+    } else alert("❌ Geolocation not supported");
+
+    // detect manual interaction
+    let userInteractedWithMap = false;
+    map.on('mousedown touchstart', () => userInteractedWithMap = true);
+    map.on('moveend', () => { setTimeout(() => userInteractedWithMap = false, 4000); });
+
+    // menu drawer toggle
+    document.getElementById("menuButton").onclick = () => document.getElementById("menuDrawer").classList.toggle("show");
+
+    // Download route (generate route then download as GeoJSON)
+    document.getElementById("downloadArea").onclick = async () => {
+      const sel = document.getElementById("shelterSelect"); const id = sel.value;
+      if (!id) return alert("⚠️ Please select a shelter first");
+      const s = shelters.find(x => x.id === id); if (!s) return alert("⚠️ Shelter not found");
+
+      const capacityUsed = s.capacityUsed || 0; const capacityTotal = s.capacityTotal || s.capacity || 0;
+      const isFull = capacityTotal > 0 && capacityUsed >= capacityTotal;
+      const isClosed = (s.status || "").toString().toLowerCase() === "closed";
+      if (isClosed) return alert("🚫 This shelter is closed. Download is disabled.");
+      if (isFull) return alert("🚫 This shelter is full. Download is disabled.");
+
+      await routeToId(id);
+      await new Promise(res => setTimeout(res, 1500));
+      if (!routeLine) return alert("⚠️ No route generated yet.");
+      let geo = null;
+      try { if (typeof routeLine.toGeoJSON === "function") geo = routeLine.toGeoJSON(); } catch (e) { console.warn("toGeoJSON failed:", e); }
+      if (!geo) {
+        // try polyline conversion
+        try {
+          const ll = routeLine.getLatLngs();
+          const coords = ll.map(p => [p.lng, p.lat]);
+          geo = { type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: {} };
+        } catch (e) { geo = null; }
+      }
+      if (!geo) return alert("⚠️ Unable to convert route to GeoJSON.");
+      const nameBase = currentRouteName || ("route_" + new Date().toISOString().replace(/[:.]/g, '-'));
+      const safeName = String(nameBase).replace(/[^a-z0-9-_]/gi, "_").toLowerCase();
+      const blob = new Blob([JSON.stringify(geo)], { type: "application/geo+json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = `${safeName}.geojson`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      alert(`✅ Route saved as "${safeName}.geojson"!`);
+    };
+
+    // Load offline route
+    document.getElementById("loadOffline").onclick = () => document.getElementById("uploadRoute").click();
+    document.getElementById("uploadRoute").onchange = (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const geo = JSON.parse(evt.target.result);
+          if (routeLine) map.removeLayer(routeLine);
+          routeLine = L.geoJSON(geo, { style: { color: "purple", weight: 5, opacity: .7 } }).addTo(map);
+          map.fitBounds(routeLine.getBounds());
+          showCancelButton();
+          alert(`✅ Offline route "${file.name}" loaded!`);
+        } catch (err) { console.error(err); alert("⚠️ Invalid file"); }
+      };
+      reader.readAsText(file);
+    };
+
+    // PWA install handling
+    let deferredPrompt = null;
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById("installButton").style.display = "block";
+    });
+    document.getElementById("installButton").addEventListener("click", async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      console.log("Install choice:", choice);
+      deferredPrompt = null;
+      document.getElementById("installButton").style.display = "none";
+    });
+
+    // Polyline to GeoJSON helper (for fallback)
+    function polylineToGeoJSON(layer) {
+      try {
+        const ll = layer.getLatLngs();
+        function flatten(arr) {
+          if (!arr || arr.length === 0) return [];
+          if (arr[0] && typeof arr[0].lat === "number") return arr.map(p => [p.lng, p.lat]);
+          return arr.flatMap(sub => flatten(sub));
+        }
+        const coords = flatten(ll);
+        return { type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: {} };
+      } catch (e) {
+        console.error("polylineToGeoJSON error:", e); return null;
+      }
+    }
+
+    // Toggle GPS legend
+    document.getElementById("toggleLegendBtn").addEventListener("click", () => {
+      const legend = document.getElementById("gpsLegend");
+      const btn = document.getElementById("toggleLegendBtn");
+      legend.classList.toggle("minimized");
+      btn.textContent = legend.classList.contains("minimized") ? "+" : "−";
+    });
+
+    // Search UI
+    function renderSearchResults(results) {
+      const container = document.getElementById("searchResults");
+      container.innerHTML = "";
+      if (!results || results.length === 0) { container.style.display = "none"; return; }
+      results.forEach(shelter => {
+        const div = document.createElement("div");
+        div.textContent = shelter.name;
+        div.style.padding = "8px 12px";
+        div.style.cursor = "pointer";
+        div.style.borderBottom = "1px solid #eee";
+        div.addEventListener("mouseenter", () => div.style.background = "#f0f0f0");
+        div.addEventListener("mouseleave", () => div.style.background = "white");
+        div.addEventListener("click", () => {
+          if (shelter.coords && shelter.coords.length === 2) {
+            map.setView([shelter.coords[0], shelter.coords[1]], 17);
+            L.popup().setLatLng(shelter.coords).setContent(`📍 ${shelter.name}`).openOn(map);
+          }
+          container.style.display = "none";
+          document.getElementById("shelterSearch").value = shelter.name;
+        });
+        container.appendChild(div);
+      });
+      container.style.display = "block";
+    }
+
+    function searchShelters() {
+      const q = document.getElementById("shelterSearch").value.trim().toLowerCase();
+      if (!q) { document.getElementById("searchResults").style.display = "none"; return; }
+      const results = shelters.filter(s => (s.name || "").toLowerCase().includes(q));
+      renderSearchResults(results);
+    }
+    document.getElementById("shelterSearch").addEventListener("input", searchShelters);
+    document.getElementById("shelterSearchBtn").addEventListener("click", searchShelters);
+
+    // click outside to close search results
+    document.addEventListener("click", (e) => {
+      const container = document.getElementById("searchContainer");
+      const results = document.getElementById("searchResults");
+      if (!container.contains(e.target) && !results.contains(e.target)) results.style.display = "none";
+    });
+
+    // Delete/Update select helpers already implemented above
+    // Utility: compute straight-line distance
+    function getDistance(lat1, lon1, lat2, lon2) {
+      function toRad(x){return x*Math.PI/180;}
+      const R = 6371000;
+      const dLat = toRad(lat2-lat1);
+      const dLon = toRad(lon2-lon1);
+      const a = Math.sin(dLat/2)*Math.sin(dLat/2) + Math.cos(toRad(lat1))*Math.cos(toRad(lat2)) * Math.sin(dLon/2)*Math.sin(dLon/2);
+      const c = 2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      return R*c;
+    }
+
+    // Find nearest open shelter by ORS (wrapper)
+    async function findAndRouteNearestByORS(userLat, userLng) {
+      // build candidate array
+      const candidates = shelters.filter(s => {
+        const st = (s.status || "open").toString().toLowerCase();
+        const used = s.capacityUsed || 0; const total = s.capacityTotal || s.capacity || 0;
+        const isFull = total > 0 && used >= total;
+        return s.coords && st !== "closed" && !isFull;
+      }).map(s => {
+        let lat, lng;
+        if (Array.isArray(s.coords)) { lat = +s.coords[0]; lng = +s.coords[1]; }
+        else if (typeof s.coords === "object") { lat = +s.coords.lat; lng = +s.coords.lng; }
+        else { const p = String(s.coords).split(","); lat = +p[0]; lng = +p[1]; }
+        return { s, lat, lng, approx: getDistance(userLat, userLng, lat, lng) };
+      }).filter(x => !isNaN(x.lat) && !isNaN(x.lng)).sort((a,b)=>a.approx-b.approx).slice(0,6);
+
+      if (candidates.length === 0) { alert("🚫 No available shelters"); return; }
+
+      const promises = candidates.map(async c => {
+        try {
+          const url = "https://api.openrouteservice.org/v2/directions/driving-car/geojson";
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Authorization": ORS_API_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ coordinates: [[userLng, userLat], [c.lng, c.lat]] })
+          });
+          const data = await res.json();
+          const dist = data?.features?.[0]?.properties?.summary?.distance ?? Infinity;
+          return { c, dist };
+        } catch (e) { return { c, dist: Infinity }; }
+      });
+
+      const results = await Promise.all(promises);
+      const best = results.reduce((a,b)=> a.dist < b.dist ? a : b);
+      if (!best || !best.c) { alert("⚠️ Could not compute nearest route"); return; }
+      alert(`🧭 Nearest shelter: ${best.c.s.name} (${(best.dist/1000).toFixed(2)} km by road)`);
+      await routeToId(best.c.s.id);
+    }
+
+    // Search input listener already added. Render initial UI state.
+    document.getElementById("shelterSelect").addEventListener("change", () => { updateNavigateButton(); updateActionButtons(); });
+
+    // Basic contact input sanitization
+    const contactInput = document.getElementById("shelterContact");
+    contactInput.addEventListener("input", function() { this.value = this.value.replace(/[^0-9]/g, ""); if (this.value.length > 11) this.value = this.value.slice(0,11); });
+
+    // Admin form small helpers (auto Full logic)
+    document.addEventListener("DOMContentLoaded", () => {
+      const statusEl = document.getElementById("shelterStatus");
+      const usedEl = document.getElementById("shelterUsed");
+      const capEl = document.getElementById("shelterCap");
+      [capEl, usedEl].forEach(input => input.addEventListener("input", () => { if (input.value < 0) input.value = 0; }));
+      statusEl.addEventListener("change", () => { const status = statusEl.value; const capTotal = parseInt(capEl.value) || 0; if (status === "Full" && capTotal > 0) usedEl.value = capTotal; });
+      usedEl.addEventListener("input", () => { const used = parseInt(usedEl.value) || 0; const capTotal = parseInt(capEl.value) || 0; if (used >= capTotal && capTotal > 0) statusEl.value = "Full"; });
+    });
+
+    // Initial load
+    loadSheltersRealtime();
+
+    // Service worker registration (looks for /sw.js or /service-worker.js depending on hosting)
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        // try common filenames
+        navigator.serviceWorker.register("sw.js").then(reg => console.log("SW registered (sw.js):", reg))
+          .catch(() => navigator.serviceWorker.register("service-worker.js").then(reg => console.log("SW registered (service-worker.js):", reg))
+            .catch(err => console.warn("Service worker registration failed (both names):", err)));
+      });
+    }
+
+    console.log("Shelter Locator ready.");
+  </script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
